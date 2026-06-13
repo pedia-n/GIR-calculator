@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="小児GIR">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>小児輸液・GIR計算</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#17202a;--muted:#5f6b7a;--border:#d7dde5;--accent:#2563eb;--warn:#b45309;--danger:#b91c1c;--ok:#166534;}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",Meiryo,sans-serif;line-height:1.45;padding:14px;padding-bottom:calc(24px + env(safe-area-inset-bottom));}
+header{padding:8px 2px 12px} h1{font-size:22px;margin:0 0 4px} .sub{font-size:13px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 1px 6px rgba(0,0,0,.04)}
+label{display:block;font-weight:700;font-size:14px;margin:10px 0 6px} input,select{width:100%;font-size:18px;padding:12px;border:1px solid var(--border);border-radius:12px;background:#fff;color:var(--text)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.small{font-size:12px;color:var(--muted)}
+button{border:0;border-radius:12px;padding:12px 10px;font-size:16px;font-weight:700;background:var(--accent);color:white;width:100%;margin-top:10px}.secondary{background:#e5e7eb;color:#111827}.pill{display:inline-block;padding:3px 8px;border-radius:999px;font-size:12px;background:#eef2ff;color:#1e40af;margin-left:4px}
+.resultGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{border:1px solid var(--border);border-radius:14px;padding:12px;background:#fbfdff}.metric b{display:block;font-size:24px}.metric span{font-size:12px;color:var(--muted)}
+.alert{border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px}.alert.warn{background:#fff7ed;color:var(--warn);border:1px solid #fed7aa}.alert.danger{background:#fef2f2;color:var(--danger);border:1px solid #fecaca}.alert.ok{background:#f0fdf4;color:var(--ok);border:1px solid #bbf7d0}.hide{display:none}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.footer{font-size:12px;color:var(--muted);padding:8px 2px 20px} details{font-size:13px;color:var(--muted)} summary{font-weight:700;color:var(--text);cursor:pointer} .copy{user-select:all;background:#f3f4f6;padding:8px;border-radius:8px;margin-top:6px;font-size:13px;}
+@media (max-width:360px){.resultGrid,.row,.row3{grid-template-columns:1fr} h1{font-size:20px}}
+</style>
+</head>
+<body>
+<header><h1>小児輸液・GIR計算</h1><div class="sub">体重・輸液速度・製剤から GIR / mL/kg/day / Na・K投与量を計算</div></header>
+<div class="card">
+ <div class="row">
+  <div><label>体重 kg</label><input id="weight" type="number" inputmode="decimal" min="0" step="0.1" placeholder="例 10"></div>
+  <div><label>年齢区分</label><select id="age"><option value="child">乳児・小児</option><option value="neonate">新生児</option></select></div>
+ </div>
+ <label>製剤</label><select id="fluid"></select>
+ <div id="customBox" class="hide">
+  <div class="row3">
+   <div><label>糖 %</label><input id="customGlu" type="number" inputmode="decimal" step="0.1" placeholder="5"></div>
+   <div><label>Na mEq/L</label><input id="customNa" type="number" inputmode="decimal" step="1" placeholder="35"></div>
+   <div><label>K mEq/L</label><input id="customK" type="number" inputmode="decimal" step="1" placeholder="20"></div>
+  </div>
+ </div>
+ <div class="row">
+  <div><label>輸液速度 mL/hr</label><input id="rate" type="number" inputmode="decimal" min="0" step="0.1" placeholder="例 40"></div>
+  <div><label>または mL/kg/day</label><input id="mkd" type="number" inputmode="decimal" min="0" step="1" placeholder="例 100"></div>
+ </div>
+ <button id="calcBtn">計算する</button>
+ <button class="secondary" id="maintBtn">4-2-1法で速度入力</button>
+</div>
+<div class="card">
+ <h2 style="font-size:18px;margin:0 0 10px">結果</h2>
+ <div class="resultGrid">
+  <div class="metric"><b id="gir">-</b><span>GIR mg/kg/min</span></div>
+  <div class="metric"><b id="mlkgday">-</b><span>mL/kg/day</span></div>
+  <div class="metric"><b id="gluday">-</b><span>ブドウ糖 g/day</span></div>
+  <div class="metric"><b id="kcalday">-</b><span>糖由来 kcal/day</span></div>
+  <div class="metric"><b id="naperkg">-</b><span>Na mEq/kg/day</span></div>
+  <div class="metric"><b id="kperkg">-</b><span>K mEq/kg/day</span></div>
+ </div>
+ <div id="message"></div>
+</div>
+<div class="card">
+ <details open><summary>計算式</summary>
+  <div class="copy mono">GIR = 糖濃度(%) × 10 × 輸液速度(mL/hr) ÷ 体重(kg) ÷ 60</div>
+  <div class="copy mono">mL/kg/day = 輸液速度 × 24 ÷ 体重</div>
+  <div class="copy mono">Na/K mEq/kg/day = 電解質濃度(mEq/L) × 輸液速度 × 24 ÷ 1000 ÷ 体重</div>
+ </details>
+</div>
+<div class="card">
+ <details><summary>収載製剤データの目安</summary>
+  <p>院内採用品・最新添付文書と照合してから使用してください。製剤選択は計算補助であり、処方判断を代替しません。</p>
+  <ul id="productList"></ul>
+ </details>
+</div>
+<div class="footer">© Local single-file calculator. 個人情報は保存・送信しません。</div>
+<script>
+const products=[
+ {name:'任意入力',glu:null,na:null,k:null,note:'手入力'},
+ {name:'生理食塩液 0.9%NaCl',glu:0,na:154,k:0,note:'糖なし'},
+ {name:'乳酸リンゲル液（糖なし）',glu:0,na:130,k:4,note:'代表値'},
+ {name:'ヴィーンD輸液',glu:5,na:130,k:4,note:'5%糖加酢酸リンゲル'},
+ {name:'フィジオ140輸液',glu:1,na:140,k:4,note:'1%糖加細胞外液'},
+ {name:'ソリタ-T1号輸液',glu:2.6,na:90,k:0,note:'開始液'},
+ {name:'ソリタ-T3号輸液',glu:4.3,na:35,k:20,note:'維持液'},
+ {name:'KN3号輸液',glu:2.7,na:50,k:20,note:'維持液'},
+ {name:'5%ブドウ糖液',glu:5,na:0,k:0,note:'電解質なし'},
+ {name:'10%ブドウ糖液',glu:10,na:0,k:0,note:'電解質なし'}
+];
+const $=id=>document.getElementById(id);
+function fmt(x,d=2){return Number.isFinite(x)?Number(x).toFixed(d).replace(/\.00$/,''): '-'}
+function init(){products.forEach((p,i)=>{let o=document.createElement('option');o.value=i;o.textContent=p.name+(p.glu!==null?`（糖${p.glu}%, Na${p.na}, K${p.k}）`: '');$('fluid').appendChild(o)});$('fluid').value='6';renderList();calc();}
+function currentProduct(){let p=products[+$('fluid').value];if(p.glu===null){return {name:'任意入力',glu:+$('customGlu').value||0,na:+$('customNa').value||0,k:+$('customK').value||0,note:'手入力'}}return p;}
+function calc(){let wt=+$('weight').value, rate=+$('rate').value, mkd=+$('mkd').value; if(!rate && wt && mkd){rate=mkd*wt/24; $('rate').value=fmt(rate,1);} let p=currentProduct(); let box=$('message'); box.innerHTML=''; if(!wt||!rate){['gir','mlkgday','gluday','kcalday','naperkg','kperkg'].forEach(id=>$(id).textContent='-'); return;}
+ let gir=p.glu*10*rate/wt/60; let mlkgday=rate*24/wt; let gluday=p.glu/100*rate*24; let kcal=gluday*4; let naperkg=p.na*rate*24/1000/wt; let kperkg=p.k*rate*24/1000/wt;
+ $('gir').textContent=fmt(gir,2); $('mlkgday').textContent=fmt(mlkgday,0); $('gluday').textContent=fmt(gluday,1); $('kcalday').textContent=fmt(kcal,0); $('naperkg').textContent=fmt(naperkg,2); $('kperkg').textContent=fmt(kperkg,2);
+ const msgs=[]; const age=$('age').value; if(age==='child'){ if(gir<2)msgs.push(['warn','GIRが低めです。絶食・低血糖リスクがある場合は再評価してください。']); if(gir>8)msgs.push(['warn','GIRが高めです。高血糖、浸透圧、病態に注意してください。']); } else { if(gir<4)msgs.push(['warn','新生児としてはGIRが低めです。']); if(gir>12)msgs.push(['warn','新生児としてはGIRが高めです。']); }
+ if(mlkgday>150)msgs.push(['danger','mL/kg/dayが多めです。心腎機能、低Na、浮腫、SIADHなどを確認してください。']);
+ if(p.k>0)msgs.push(['warn','K含有製剤です。尿量・腎機能・血清K確認後の使用が安全です。']);
+ if(msgs.length===0)msgs.push(['ok','計算上の大きな警告はありません。臨床状況と院内ルールで確認してください。']);
+ box.innerHTML=msgs.map(m=>`<div class="alert ${m[0]}">${m[1]}</div>`).join('');
+}
+function setMaintenance(){let wt=+$('weight').value;if(!wt){alert('先に体重を入力してください');return;} let r= wt<=10?4*wt: wt<=20?40+2*(wt-10):60+1*(wt-20); $('rate').value=fmt(r,1); $('mkd').value=''; calc();}
+function renderList(){let ul=$('productList');ul.innerHTML=products.filter(p=>p.glu!==null).map(p=>`<li>${p.name}: 糖${p.glu}%, Na ${p.na} mEq/L, K ${p.k} mEq/L <span class="small">${p.note}</span></li>`).join('')}
+['weight','age','fluid','rate','mkd','customGlu','customNa','customK'].forEach(id=>$(id).addEventListener('input',calc));
+$('fluid').addEventListener('change',()=>{$('customBox').classList.toggle('hide',products[+$('fluid').value].glu!==null);calc();});
+$('calcBtn').addEventListener('click',calc);$('maintBtn').addEventListener('click',setMaintenance);init();
+</script>
+</body></html>
